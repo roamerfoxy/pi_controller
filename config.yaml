@@ -1,0 +1,37 @@
+# Pi Controller Configuration
+
+system:
+  frame_rate: 10
+  log_level: "INFO"
+
+hardware:
+  display:
+    port: 0
+    device: 0
+    gpio_dc: 25
+    gpio_rst: 27
+    bus_speed_hz: 52000000
+  input:
+    pins:
+      5: "LEFT"
+      26: "RIGHT"
+      13: "DOWN"
+      21: "BUTTON_1"
+      20: "BUTTON_2"
+      16: "BUTTON_3"
+
+desk:
+  api_url: "http://raspb-home-server.local:8000/desk/preset"
+  timeout: 30.0
+
+gesture:
+  pose_model_path: "pose_landmarker_lite.task"
+  hand_model_path: "hand_landmarker.task"
+  camera_index: 0
+  show_visuals: false
+  thresholds:
+    y_trigger: 0.20
+    z_trigger: 0.20
+    z_proximity: -0.5
+    lockout_seconds: 10.0
+  frame_skip: 2
