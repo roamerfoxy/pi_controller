@@ -3,14 +3,6 @@ import time
 import core.logger as logger
 from PIL import Image, ImageDraw
 
-from drivers.display import DisplayManager
-from drivers.input import InputManager
-from ui.clock import DateTimeWindow
-from ui.system import SystemStatusWindow
-from ui.movement import DeskMovementWindow
-from ui.confirmation import ConfirmationWindow
-from services.gesture import GestureService, Config as GestureConfig
-from services.desk import DeskService
 from core.events import EventType
 from core.state import SystemState
 
@@ -20,41 +12,31 @@ logger_app = logger.get_logger(__name__)
 class AppController:
     """
     Main Loop: Manages the frame rate and overall lifecycle.
-    State: Keeps track of the currently active window.
+    State: Keeps track of the currently active window via WindowManager.
     Coordination: Connects input events to window switching logic.
     """
-    def __init__(self):
-        from core.events import EventBus
-        from core.config import config
-        from core.state import StateMachine
+    def __init__(self, event_bus, state_machine, display, input_manager, window_manager, service_manager):
+        self.event_bus = event_bus
+        self.state_machine = state_machine
+        self.display = display
+        self.input = input_manager
+        self.window_manager = window_manager
+        self.service_manager = service_manager
         
-        self.event_bus = EventBus()
-        self.state_machine = StateMachine(self.event_bus)
-        
-        self.display = DisplayManager()
-        self.input = InputManager(self.event_bus)
-        
-        self.movement_window = DeskMovementWindow()
-        self.confirmation_window = ConfirmationWindow()
-        self.windows = [
-            DateTimeWindow(),
-            SystemStatusWindow(),
-            self.movement_window,
-            self.confirmation_window
-        ]
-        self.current_window_index = 0
         self.running = True
-        self.frame_rate = config.get('system.frame_rate', 10)
+        self.frame_rate = 10 # Could be injected from config, but hardcoding default for now
         self._loop = None
         self._confirmation_task = None
         
-        # Initialize DeskService
-        self.desk_service = DeskService(self.event_bus, state_machine=self.state_machine)
-        
-        # Initialize GestureService with EventBus
-        gesture_config = GestureConfig()
-        self.gesture_service = GestureService(gesture_config, self.event_bus)
-        self.gesture_service.set_state_machine(self.state_machine)
+        # Window navigation order
+        self.window_order = ["clock", "system"]
+        # Note: 'movement' and 'confirmation' are special state-triggered windows, 
+        # but in the original code they were part of the cycle.
+        # To maintain exact behavior, we include them if they were reachable via NEXT/PREV.
+        # Original: windows = [DateTime, SystemStatus, Movement, Confirmation]
+        # Navigation logic in original: 
+        # LEFT/RIGHT cycles through ALL of them.
+        self.window_order = ["clock", "system", "movement", "confirmation"]
         
         # Subscribe to events
         self.event_bus.subscribe(EventType.INPUT_EVENT, self._handle_input_event)
@@ -63,23 +45,30 @@ class AppController:
         self.event_bus.subscribe(EventType.DESK_PRESET_INTENT, self._handle_preset_intent)
         self.event_bus.subscribe(EventType.GESTURE_CONFIRM, self._handle_gesture_confirm)
         
-        logger_app.info("AppController initialized with EventBus")
+        logger_app.info("AppController initialized with Injected Dependencies")
+
+    def _get_current_window_index(self):
+        current_name = self.window_manager.active_window_name
+        if current_name in self.window_order:
+            return self.window_order.index(current_name)
+        return 0
 
     def _handle_input_event(self, event):
         """
         Subscriber for INPUT_EVENT.
         """
-        # If in confirmation, any button overrides or cancels?
-        # For now, let's allow navigation to switch windows which effectively cancels
+        current_index = self._get_current_window_index()
         
         if event == "LEFT":
-            self.current_window_index = (self.current_window_index - 1) % len(self.windows)
+            new_index = (current_index - 1) % len(self.window_order)
+            self.window_manager.set_active_window(self.window_order[new_index])
             self._cancel_confirmation()
         elif event == "RIGHT":
-            self.current_window_index = (self.current_window_index + 1) % len(self.windows)
+            new_index = (current_index + 1) % len(self.window_order)
+            self.window_manager.set_active_window(self.window_order[new_index])
             self._cancel_confirmation()
         elif event == "DOWN":
-            self.current_window_index = 0  # Revert to first window
+            self.window_manager.set_active_window(self.window_order[0]) # Revert to first window (clock)
             self._cancel_confirmation()
         elif event == "BUTTON_1":
             logger_app.info("BUTTON_1 pressed: triggering desk preset 'Focus'")
@@ -92,17 +81,20 @@ class AppController:
             self.event_bus.emit(EventType.DESK_PRESET_REQUESTED, "Sitting")
         
         # Pass event to active window
-        self.windows[self.current_window_index].handle_input(event)
+        self.window_manager.handle_input(event)
 
     def _handle_preset_intent(self, preset_name):
         if self.state_machine.current_state != SystemState.IDLE:
             return
 
         logger_app.info(f"Gesture intent detected for {preset_name}. Waiting for confirmation...")
-        self.state_machine.transition_to(SystemState.PENDING_CONFIRMATION)
+        self.state_machine.transition_to(SystemState.PENDING_CONFIRMATION, context=f"Intent: {preset_name}")
         
-        self.confirmation_window.reset(preset_name)
-        self.current_window_index = self.windows.index(self.confirmation_window)
+        # Configure confirmation window
+        confirmation_window = self.window_manager.windows.get("confirmation")
+        if confirmation_window:
+            confirmation_window.reset(preset_name)
+            self.window_manager.set_active_window("confirmation")
         
         # Start timeout timer
         self._cancel_confirmation()
@@ -113,7 +105,12 @@ class AppController:
             return
 
         logger_app.info("Gesture confirmation received. Triggering movement.")
-        preset = self.confirmation_window.preset_name
+        
+        preset = "Unknown"
+        confirmation_window = self.window_manager.windows.get("confirmation")
+        if confirmation_window:
+            preset = confirmation_window.preset_name
+            
         self._cancel_confirmation()
         
         # Emit the actual request
@@ -123,24 +120,34 @@ class AppController:
         if self._confirmation_task:
             self._confirmation_task.cancel()
             self._confirmation_task = None
+            # If we were in PENDING_CONFIRMATION, should we revert state?
+            # The timeout handler does it. Manual navigation does it (by side effect).
+            # But explicit cancel might need state revert if not handled elsewhere.
+            # Logic from original:
+            # Navigation -> _cancel_confirmation -> (does not revert state explicitly here, but maybe expects IDLE?)
+            # Actually original just cancelled task.
+            pass
 
     async def _wait_for_confirmation(self):
         try:
             await asyncio.sleep(10.0)
             logger_app.info("Confirmation timed out. Reverting to IDLE.")
-            self.state_machine.transition_to(SystemState.IDLE)
-            self.current_window_index = 0
+            self.state_machine.transition_to(SystemState.IDLE, context="Timeout")
+            self.window_manager.set_active_window("clock")
         except asyncio.CancelledError:
             pass
 
     def _handle_movement_start(self, preset_name):
         logger_app.info(f"Desk movement started to {preset_name}, switching to movement window")
-        self.movement_window.set_preset(preset_name)
-        self.current_window_index = self.windows.index(self.movement_window)
+        
+        movement_window = self.window_manager.windows.get("movement")
+        if movement_window:
+            movement_window.set_preset(preset_name)
+            self.window_manager.set_active_window("movement")
 
     def _handle_movement_end(self):
         logger_app.info("Desk movement ended, switching back to time window")
-        self.current_window_index = 0 # DateTimeWindow
+        self.window_manager.set_active_window("clock")
 
     async def run(self):
         """
@@ -150,8 +157,8 @@ class AppController:
         self.event_bus.set_loop(self._loop)
         logger_app.info("Starting main loop")
         
-        # Start GestureService
-        asyncio.create_task(self.gesture_service.run())
+        # Start Services
+        self.service_manager.start_all()
         
         try:
             while self.running:
@@ -161,9 +168,8 @@ class AppController:
                 image = Image.new("RGB", (self.display.width, self.display.height), "black")
                 draw = ImageDraw.Draw(image)
                 
-                # Draw active window
-                active_window = self.windows[self.current_window_index]
-                active_window.draw(draw, self.display.width, self.display.height)
+                # Draw active window via WindowManager
+                self.window_manager.draw(draw, self.display.width, self.display.height)
                 
                 # Flush to display
                 self.display.flush(image)
@@ -182,6 +188,10 @@ class AppController:
     async def cleanup(self):
         logger_app.info("Cleaning up resources")
         self._cancel_confirmation()
-        await self.desk_service.cleanup()
+        
+        # Stop Services
+        await self.service_manager.stop_all()
+        
+        # Cleanup Drivers
         self.display.cleanup()
         self.input.cleanup()

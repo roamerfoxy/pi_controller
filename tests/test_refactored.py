@@ -34,15 +34,37 @@ for mod in mock_modules:
 # Now import our classes from the NEW structure
 from core.controller import AppController
 from core.events import EventType
+from core.events import EventBus
+from core.state import StateMachine
+from managers.window_manager import WindowManager
+from managers.service_manager import ServiceManager
+from ui.clock import DateTimeWindow
 
 class TestRefactoredStructure(unittest.TestCase):
     def setUp(self):
-        with patch('drivers.display.DisplayManager'), \
-             patch('drivers.input.InputManager'), \
-             patch('services.gesture.vision.PoseLandmarker'):
-            self.app = AppController()
-            self.app._loop = asyncio.get_event_loop()
-            self.app.event_bus.set_loop(self.app._loop)
+        self.event_bus = EventBus()
+        self.state_machine = StateMachine(self.event_bus)
+        self.display = Mock()
+        self.display.width = 100
+        self.display.height = 100
+        self.input_manager = Mock()
+        self.window_manager = WindowManager()
+        self.service_manager = Mock()
+        
+        # Register windows
+        self.window_manager.register_window("clock", DateTimeWindow())
+        self.window_manager.set_active_window("clock")
+        
+        self.app = AppController(
+            self.event_bus,
+            self.state_machine,
+            self.display,
+            self.input_manager,
+            self.window_manager,
+            self.service_manager
+        )
+        self.app._loop = asyncio.new_event_loop()
+        self.app.event_bus.set_loop(self.app._loop)
 
     def test_startup_integration(self):
         # Verify subscribers are active in the new structure
@@ -50,9 +72,9 @@ class TestRefactoredStructure(unittest.TestCase):
         self.assertTrue(len(subscribers[EventType.INPUT_EVENT]) > 0)
         self.assertTrue(len(subscribers[EventType.MOVEMENT_START]) > 0)
         
-        # Verify windows are initialized
-        from ui.clock import DateTimeWindow
-        self.assertIsInstance(self.app.windows[0], DateTimeWindow)
+        # Verify windows are initialized via WindowManager
+        active_window = self.app.window_manager.get_active_window()
+        self.assertIsInstance(active_window, DateTimeWindow)
 
 if __name__ == '__main__':
     unittest.main()

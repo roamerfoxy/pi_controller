@@ -30,8 +30,8 @@ gesture:
   camera_index: 0
   show_visuals: false
   thresholds:
-    y_trigger: 0.20
-    z_trigger: 0.20
+    y_trigger: 0.30
+    z_trigger: 0.30
     z_proximity: -0.5
     lockout_seconds: 10.0
   frame_skip: 2

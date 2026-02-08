@@ -1,11 +1,12 @@
 import asyncio
-from core.controller import AppController
+from core.dependency_container import DependencyContainer
 
 async def main():
     """
     Main entry point.
     """
-    app = AppController()
+    container = DependencyContainer()
+    app = container.create_app()
     await app.run()
 
 def entry_point():

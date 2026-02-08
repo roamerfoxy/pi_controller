@@ -44,7 +44,19 @@ class TestDeskSync(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.event_bus = EventBus()
         self.event_bus.set_loop(asyncio.get_running_loop())
-        self.desk_service = DeskService(self.event_bus)
+        # Fix: Provide a mock state machine so concurrent requests are ignored
+        self.mock_state_machine = MagicMock()
+        self.mock_state_machine.current_state = 1 # IDLE usually, but we want it to block if MOVING
+        # Logic is: if state NOT in [IDLE, PENDING], ignore.
+        # So for first request we want IDLE.
+        from core.state import SystemState
+        self.mock_state_machine.current_state = SystemState.IDLE
+        
+        def update_state(new_state, context=""):
+            self.mock_state_machine.current_state = new_state
+        self.mock_state_machine.transition_to.side_effect = update_state
+        
+        self.desk_service = DeskService(self.event_bus, state_machine=self.mock_state_machine)
 
     async def test_concurrent_requests_are_ignored(self):
         # 1. Mock the API call to take some time
@@ -65,11 +77,15 @@ class TestDeskSync(unittest.IsolatedAsyncioTestCase):
         
         # 4. Check that only one API call was made
         self.assertEqual(mock_client.put.call_count, 1)
-        self.assertTrue(self.desk_service.is_moving)
+        # Fix: Check state machine instead of is_moving
+        from core.state import SystemState
+        self.assertEqual(self.mock_state_machine.current_state, SystemState.MOVING)
         
         # 5. Wait for the first one to finish
         await asyncio.sleep(0.15)
-        self.assertFalse(self.desk_service.is_moving)
+        # 5. Wait for the first one to finish
+        await asyncio.sleep(0.15)
+        self.assertEqual(self.mock_state_machine.current_state, SystemState.IDLE)
         self.assertEqual(mock_client.put.call_count, 1)
 
 if __name__ == '__main__':

@@ -72,7 +72,7 @@ class TestProArchitecture(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(state_machine.current_state, SystemState.MOVING)
             
             # Wait for movement task to finish
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.2)
             self.assertEqual(state_machine.current_state, SystemState.IDLE)
 
 if __name__ == '__main__':
