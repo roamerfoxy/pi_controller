@@ -49,7 +49,7 @@ class ConfirmationWindow(BaseWindow):
         draw.text(((width - c_w) // 2, 110), count_text, font=fnt_huge, fill=self.primary_color)
 
         # 5. Instructions
-        instr_text = "Show 'OK' Gesture"
+        instr_text = "Look at Camera"
         i_bbox = draw.textbbox((0, 0), instr_text, font=fnt_small)
         i_w = i_bbox[2] - i_bbox[0]
         draw.text(((width - i_w) // 2, 190), instr_text, font=fnt_small, fill=self.secondary_color)

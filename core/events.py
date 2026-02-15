@@ -12,6 +12,10 @@ class EventType(Enum):
     DESK_PRESET_REQUESTED = auto() # Request to change desk height
     DESK_PRESET_INTENT = auto()    # Posture detected, waiting for confirmation
     GESTURE_CONFIRM = auto()       # OK gesture detected
+    STANDING_REMINDER = auto()     # Reminder to stand up after sitting too long
+    POSTURE_CHANGED = auto()       # Posture changed (sitting/standing)
+    USER_PRESENT = auto()          # User detected at the desk
+    USER_AWAY = auto()             # User no longer detected at the desk
 
 class EventBus:
     """

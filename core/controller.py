@@ -44,6 +44,10 @@ class AppController:
         self.event_bus.subscribe(EventType.MOVEMENT_END, self._handle_movement_end)
         self.event_bus.subscribe(EventType.DESK_PRESET_INTENT, self._handle_preset_intent)
         self.event_bus.subscribe(EventType.GESTURE_CONFIRM, self._handle_gesture_confirm)
+        self.event_bus.subscribe(EventType.STANDING_REMINDER, self._handle_standing_reminder)
+        self.event_bus.subscribe(EventType.POSTURE_CHANGED, self._handle_posture_changed)
+        self.event_bus.subscribe(EventType.USER_AWAY, self._handle_user_away)
+        self.event_bus.subscribe(EventType.USER_PRESENT, self._handle_user_present)
         
         logger_app.info("AppController initialized with Injected Dependencies")
 
@@ -148,6 +152,41 @@ class AppController:
     def _handle_movement_end(self):
         logger_app.info("Desk movement ended, switching back to time window")
         self.window_manager.set_active_window("clock")
+    
+    def _handle_standing_reminder(self, minutes_sitting: int):
+        """Handle standing reminder event by switching to reminder window."""
+        logger_app.info(f"Standing reminder triggered (sitting for {minutes_sitting} minutes)")
+        
+        # Update reminder window with duration
+        reminder_window = self.window_manager.windows.get("reminder")
+        if reminder_window:
+            reminder_window.set_duration(minutes_sitting)
+            self.window_manager.set_active_window("reminder")
+    
+    def _handle_posture_changed(self, posture: str):
+        """Handle posture change event."""
+        logger_app.info(f"Posture changed to: {posture}")
+        
+        # If user stands up while reminder is showing, dismiss it
+        if posture == "Standing" and self.window_manager.active_window_name == "reminder":
+            logger_app.info("User stood up - dismissing reminder")
+            self.window_manager.set_active_window("clock")
+
+    def _handle_user_away(self):
+        # Only switch to privacy if we are safely idle or just clock/status
+        # Use a list of 'safe' windows to interrupt
+        safe_windows = ["clock", "status", "welcome", "reminder"]
+        if self.window_manager.active_window_name in safe_windows:
+            self.window_manager.set_active_window("privacy")
+
+    def _handle_user_present(self):
+        # If we are in privacy mode, show welcome
+        if self.window_manager.active_window_name == "privacy":
+             # Reset welcome window timer naturally happens if we check start_time in loop
+             # checking start time in loop needs modification if we want to reset it explicitly
+             # But let's just switch to it.
+             self.window_manager.windows["welcome"].reset()
+             self.window_manager.set_active_window("welcome")
 
     async def run(self):
         """
@@ -163,6 +202,11 @@ class AppController:
         try:
             while self.running:
                 start_time = time.time()
+                
+                # Check for Welcome Window Timeout
+                if self.window_manager.active_window_name == "welcome":
+                     if time.time() - self.window_manager.windows["welcome"].start_time > 4.0: # 4 seconds
+                         self.window_manager.set_active_window("clock")
                 
                 # Setup canvas
                 image = Image.new("RGB", (self.display.width, self.display.height), "black")

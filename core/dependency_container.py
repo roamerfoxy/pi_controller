@@ -6,6 +6,7 @@ from drivers.display import DisplayManager
 from drivers.input import InputManager
 from services.desk import DeskService
 from services.gesture import GestureService, Config as GestureConfig
+from services.sitting_tracker import SittingTracker
 from managers.window_manager import WindowManager
 from managers.service_manager import ServiceManager
 from core.controller import AppController
@@ -13,6 +14,7 @@ from ui.clock import DateTimeWindow
 from ui.system import SystemStatusWindow
 from ui.movement import DeskMovementWindow
 from ui.confirmation import ConfirmationWindow
+from ui.reminder import ReminderWindow
 
 class DependencyContainer:
     """
@@ -50,6 +52,10 @@ class DependencyContainer:
         gesture_service.set_state_machine(state_machine)
         service_manager.register_service(gesture_service)
         
+        # Sitting Tracker Service
+        sitting_tracker = SittingTracker(event_bus, config)
+        service_manager.register_service(sitting_tracker)
+        
         # 5. UI Windows
         # Register windows with WindowManager
         # Note: Some windows might need dependencies injected in the future
@@ -61,6 +67,17 @@ class DependencyContainer:
         
         confirmation_window = ConfirmationWindow()
         window_manager.register_window("confirmation", confirmation_window)
+        
+        reminder_window = ReminderWindow()
+        window_manager.register_window("reminder", reminder_window)
+        
+        from ui.privacy import PrivacyWindow
+        privacy_window = PrivacyWindow()
+        window_manager.register_window("privacy", privacy_window)
+        
+        from ui.welcome import WelcomeWindow
+        welcome_window = WelcomeWindow()
+        window_manager.register_window("welcome", welcome_window)
         
         # Set initial window
         window_manager.set_active_window("clock") 

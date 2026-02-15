@@ -35,3 +35,27 @@ gesture:
     z_proximity: -0.5
     lockout_seconds: 10.0
   frame_skip: 2
+  eye_contact:
+    h_offset_threshold: 0.3
+    v_offset_min: 0.2
+    v_offset_max: 0.6
+    tilt_threshold: 0.2
+    ear_z_diff_threshold: 0.15
+    distance_threshold: -0.2
+    duration_seconds: 2.0
+    jitter_grace_seconds: 0.3
+  presence:
+    timeout_seconds: 10.0
+    min_visibility: 0.5
+    enter_frames: 5
+
+sitting_tracker:
+  enabled: true
+  reminder_minutes: 0.2  # Remind after 45 minutes of sitting
+  snooze_minutes: 0.2     # Snooze duration if dismissed
+  posture_mapping:
+    Sitting: Sitting
+    Standing: Standing
+    Focus: Standing
+    Social: Standing
+  min_away_reset_seconds: 60.0
