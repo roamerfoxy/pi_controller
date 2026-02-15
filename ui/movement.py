@@ -14,8 +14,7 @@ except OSError:
 class DeskMovementWindow(BaseWindow):
     def __init__(self, preset_name=""):
         self.preset_name = preset_name
-        self.primary_color = (0, 191, 255)  # Deep Sky Blue
-        self.secondary_color = (255, 255, 255)  # White
+        self.preset_name = preset_name
 
     def set_preset(self, preset_name):
         self.preset_name = preset_name

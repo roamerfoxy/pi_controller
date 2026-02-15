@@ -39,7 +39,7 @@ class PrivacyWindow(BaseWindow):
         # Main core circle
         draw.ellipse((center_x - current_radius, center_y - current_radius, 
                       center_x + current_radius, center_y + current_radius), 
-                      outline=self.color, width=3)
+                      outline=self.COLOR_PRIMARY, width=3)
         
         # "Protected" text
         text = "MONITORING ACTIVE"

@@ -14,22 +14,17 @@ except OSError:
 class DateTimeWindow(BaseWindow):
     def __init__(self):
         self.sec_flag = 0
-        # Modern color palette
-        self.bg_top = (15, 20, 35)      # Dark blue-gray
-        self.bg_bottom = (25, 30, 45)   # Slightly lighter
-        self.time_bg = (45, 55, 80)     # Muted blue
-        self.time_text = (240, 245, 255) # Off-white
-        self.accent = (100, 180, 255)   # Bright blue
-        self.date_text = (180, 190, 210) # Light gray-blue
 
     def _draw_gradient_bg(self, draw, width, height):
         """Draw a subtle vertical gradient background"""
         for y in range(height):
             # Interpolate between top and bottom colors
             ratio = y / height
-            r = int(self.bg_top[0] + (self.bg_bottom[0] - self.bg_top[0]) * ratio)
-            g = int(self.bg_top[1] + (self.bg_bottom[1] - self.bg_top[1]) * ratio)
-            b = int(self.bg_top[2] + (self.bg_bottom[2] - self.bg_top[2]) * ratio)
+            # Simple fade from Black to Dark Blue
+            # Top: Black (0,0,0) -> Bottom: BG (10,15,20)
+            r = int(self.COLOR_BG[0] * ratio)
+            g = int(self.COLOR_BG[1] * ratio)
+            b = int(self.COLOR_BG[2] * ratio)
             draw.line([(0, y), (width, y)], fill=(r, g, b))
 
     def _draw_rounded_rect(self, draw, coords, radius, fill):
@@ -53,19 +48,19 @@ class DateTimeWindow(BaseWindow):
         # Update blink flag
         self.sec_flag = now.second % 2
 
-        # Draw gradient background
+        # Use BaseWindow theme colors
         self._draw_gradient_bg(draw, width, height)
 
         # Draw time display with rounded rectangles
         # Calculate centered position
-        time_y = 70
+        time_y = 60
         digit_width = 48
-        digit_height = 65
+        digit_height = 70
         colon_width = 20
         total_width = digit_width * 4 + colon_width
         start_x = (width - total_width) // 2
 
-        # Draw digit backgrounds with rounded corners
+        # Draw digit backgrounds (Dimmed panel look)
         positions = [
             start_x,
             start_x + digit_width,
@@ -73,13 +68,18 @@ class DateTimeWindow(BaseWindow):
             start_x + digit_width * 3 + colon_width
         ]
         
+        box_bg = (20, 30, 40) # Slightly lighter than BG
+        
         for pos in positions:
             self._draw_rounded_rect(
                 draw,
                 (pos, time_y, pos + digit_width, time_y + digit_height),
-                radius=6,
-                fill=self.time_bg
+                radius=4,
+                fill=box_bg
             )
+            # Add a subtle highlight border
+            draw.rectangle((pos, time_y, pos + digit_width, time_y + digit_height), outline=self.COLOR_DIM, width=1)
+            
 
         # Draw time digits
         parts = today_time.split(":")
@@ -92,13 +92,14 @@ class DateTimeWindow(BaseWindow):
             text_height = bbox[3] - bbox[1]
             x = positions[i] + (digit_width - text_width) // 2
             y = time_y + (digit_height - text_height) // 2 - 5
-            draw.text((x, y), digit, font=fnt_time, fill=self.time_text)
+            # Use Primary Color for Time
+            draw.text((x, y), digit, font=fnt_time, fill=self.COLOR_PRIMARY)
 
         # Draw animated colon separator
         colon_x = start_x + digit_width * 2 + colon_width // 2 - 3
         if self.sec_flag:
-            draw.ellipse((colon_x, time_y + 18, colon_x + 6, time_y + 24), fill=self.accent)
-            draw.ellipse((colon_x, time_y + 41, colon_x + 6, time_y + 47), fill=self.accent)
+            draw.ellipse((colon_x, time_y + 20, colon_x + 6, time_y + 26), fill=self.COLOR_PRIMARY)
+            draw.ellipse((colon_x, time_y + 44, colon_x + 6, time_y + 50), fill=self.COLOR_PRIMARY)
 
         # Draw date and weekday
         date_y = 155
@@ -107,10 +108,10 @@ class DateTimeWindow(BaseWindow):
         bbox = draw.textbbox((0, 0), today_weekday, font=fnt_weekday)
         weekday_width = bbox[2] - bbox[0]
         weekday_x = (width - weekday_width) // 2
-        draw.text((weekday_x, date_y), today_weekday, font=fnt_weekday, fill=self.accent)
+        draw.text((weekday_x, date_y), today_weekday, font=fnt_weekday, fill=self.COLOR_SECONDARY)
         
         # Date (centered, below weekday)
         bbox = draw.textbbox((0, 0), today_date, font=fnt_date)
         date_width = bbox[2] - bbox[0]
         date_x = (width - date_width) // 2
-        draw.text((date_x, date_y + 25), today_date, font=fnt_date, fill=self.date_text)
+        draw.text((date_x, date_y + 25), today_date, font=fnt_date, fill=self.COLOR_TEXT)

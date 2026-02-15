@@ -15,45 +15,48 @@ class ConfirmationWindow(BaseWindow):
         self.preset_name = preset_name
         self.start_time = 0
         self.timeout = 10.0
-        self.primary_color = (255, 215, 0)  # Gold/Yellow for attention
-        self.secondary_color = (255, 255, 255)
 
     def reset(self, preset_name):
         self.preset_name = preset_name
         self.start_time = time.time()
 
     def draw(self, draw: ImageDraw.ImageDraw, width: int, height: int):
+        self.clear_bg(draw, width, height)
         elapsed = time.time() - self.start_time
         remaining = max(0, self.timeout - elapsed)
+        progress = remaining / self.timeout
         
-        # 1. Background Border (pulsing red/gold)
-        border_width = 4
-        draw.rectangle((0, 0, width, height), outline=self.primary_color, width=border_width)
-
-        # 2. "Confirm Move?" Title
-        title_text = "CONFIRM MOVE?"
-        t_bbox = draw.textbbox((0, 0), title_text, font=fnt_medium)
-        t_w = t_bbox[2] - t_bbox[0]
-        draw.text(((width - t_w) // 2, 30), title_text, font=fnt_medium, fill=self.primary_color)
-
-        # 3. Target Preset
-        preset_text = f"To: {self.preset_name}"
-        p_bbox = draw.textbbox((0, 0), preset_text, font=fnt_small)
-        p_w = p_bbox[2] - p_bbox[0]
-        draw.text(((width - p_w) // 2, 70), preset_text, font=fnt_small, fill=self.secondary_color)
-
-        # 4. Countdown Number
+        center_x, center_y = width // 2, height // 2
+        radius = 80
+        
+        # 1. Circular Progress Track (Dim)
+        draw.ellipse((center_x - radius, center_y - radius, center_x + radius, center_y + radius), 
+                     outline=self.COLOR_DIM, width=6)
+                     
+        # 2. Progress Arc (Gold/Secondary)
+        # start = -90 (top), sweep = 360 * progress
+        start_angle = -90
+        extent = 360 * progress
+        draw.arc((center_x - radius, center_y - radius, center_x + radius, center_y + radius), 
+                 start=start_angle, end=start_angle + extent, fill=self.COLOR_SECONDARY, width=6)
+                 
+        # 3. Text Info
+        # Header
+        header = "CONFIRM?"
+        draw.text(((width - draw.textbbox((0,0), header, font=fnt_small)[2]) // 2, 20), 
+                  header, font=fnt_small, fill=self.COLOR_TEXT)
+                  
+        # Big Number
         count_text = str(int(remaining + 0.9))
-        c_bbox = draw.textbbox((0, 0), count_text, font=fnt_huge)
-        c_w = c_bbox[2] - c_bbox[0]
-        draw.text(((width - c_w) // 2, 110), count_text, font=fnt_huge, fill=self.primary_color)
-
-        # 5. Instructions
-        instr_text = "Look at Camera"
-        i_bbox = draw.textbbox((0, 0), instr_text, font=fnt_small)
-        i_w = i_bbox[2] - i_bbox[0]
-        draw.text(((width - i_w) // 2, 190), instr_text, font=fnt_small, fill=self.secondary_color)
-
-        # 6. Progress Bar
-        bar_width = int((remaining / self.timeout) * (width - 40))
-        draw.rectangle((20, height - 20, 20 + bar_width, height - 15), fill=self.primary_color)
+        draw.text(((width - draw.textbbox((0,0), count_text, font=fnt_huge)[2]) // 2, center_y - 20), 
+                  count_text, font=fnt_huge, fill=self.COLOR_SECONDARY)
+                  
+        # Target
+        target_text = self.preset_name
+        draw.text(((width - draw.textbbox((0,0), target_text, font=fnt_medium)[2]) // 2, center_y + 40), 
+                  target_text, font=fnt_medium, fill=self.COLOR_PRIMARY)
+                  
+        # Instruction
+        instr = "[HOLD STEADY]"
+        draw.text(((width - draw.textbbox((0,0), instr, font=fnt_small)[2]) // 2, height - 30), 
+                  instr, font=fnt_small, fill=self.COLOR_DIM)

@@ -33,8 +33,8 @@ class WelcomeWindow(BaseWindow):
         
         # Simulate brightness for fade-in
         brightness = int(255 * alpha)
-        color = (brightness, brightness, brightness)
-        accent = (0, brightness, int(brightness * 0.8)) # Cyan/Greenish
+        color = self.COLOR_TEXT
+        accent = self.COLOR_PRIMARY
         
         # Draw "Welcome Back"
         text = self.message

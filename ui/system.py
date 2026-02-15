@@ -20,11 +20,47 @@ class SystemStatusWindow(BaseWindow):
         return f"{n}B"
 
     def draw(self, draw: ImageDraw.ImageDraw, width: int, height: int):
+        self.clear_bg(draw, width, height)
+        
+        # Header
+        draw.text((10, 10), "SYSTEM STATUS", font=fnt_small, fill=self.COLOR_PRIMARY)
+        draw.line([(10, 35), (width - 10, 35)], fill=self.COLOR_DIM)
+        
         uptime = str(datetime.datetime.now() - datetime.datetime.fromtimestamp(psutil.boot_time())).split('.')[0]
         usage = psutil.virtual_memory()
         disk = psutil.disk_usage("/")
+        load = os.getloadavg()[0]
         
-        draw.text((5, 75), f"Up-Time: {uptime}", font=fnt_small, fill="white")
-        draw.text((5, 125), f"Load: {os.getloadavg()[0]:.1f}", font=fnt_small, fill="white")
-        draw.text((5, 150), f"Mem: {self.bytes2human(usage.total)} {usage.percent:.0f}%", font=fnt_small, fill="white")
-        draw.text((5, 175), f"SD: {self.bytes2human(disk.total)} {disk.percent:.0f}%", font=fnt_small, fill="white")
+        # Layout:
+        # Left Side (Text Data), Right Side (Gauges) or
+        # Top (Text), Bottom (Gauges)
+        
+        # Uptime
+        draw.text((10, 45), "Uptime:", font=fnt_small, fill=self.COLOR_DIM)
+        draw.text((90, 45), uptime, font=fnt_small, fill=self.COLOR_TEXT)
+        
+        # Load
+        draw.text((10, 70), "Load:", font=fnt_small, fill=self.COLOR_DIM)
+        draw.text((90, 70), f"{load:.2f}", font=fnt_small, fill=self.COLOR_SECONDARY)
+
+        # Graphical Gauges Config
+        gauge_y = 100
+        gauge_w = 40
+        gauge_h = 100
+        spacing = 60
+        start_x = 20
+        
+        # MEM Gauge
+        mem_pct = usage.percent / 100.0
+        self.draw_gauge(draw, start_x, gauge_y, gauge_w, gauge_h, mem_pct, "MEM", fnt_small, self.COLOR_PRIMARY)
+        # Value Label
+        draw.text((start_x, gauge_y + gauge_h + 5), f"{usage.percent:.0f}%", font=fnt_small, fill=self.COLOR_PRIMARY)
+        
+        # DISK Gauge
+        disk_pct = disk.percent / 100.0
+        self.draw_gauge(draw, start_x + spacing, gauge_y, gauge_w, gauge_h, disk_pct, "SD", fnt_small, self.COLOR_SECONDARY)
+        # Value Label
+        draw.text((start_x + spacing, gauge_y + gauge_h + 5), f"{disk.percent:.0f}%", font=fnt_small, fill=self.COLOR_SECONDARY)
+        
+        # TEMP Gauge (if available on Pi, usually /sys/class/thermal/thermal_zone0/temp)
+        # For now, let's just do CPU Load bar if possible or just stick to 2 gauges to fit 240x240
