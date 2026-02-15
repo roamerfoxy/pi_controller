@@ -67,6 +67,11 @@ class GestureController:
         self.event_bus = event_bus
         self.pose_history: Deque[Tuple[float, float, float]] = deque(maxlen=config.history_length)
         self.last_gesture_time = 0.0
+        
+        # Presence State
+        self.is_user_present = True
+        self.last_presence_detection_time = time.time()
+        self.consecutive_present_frames = 0
 
     def process_pose(self, pose_landmarks: List) -> None:
         current_time = time.time()
@@ -178,7 +183,60 @@ class GestureController:
         if is_looking:
             self.last_eye_contact_time = current_time
 
+        if is_looking:
+            self.last_eye_contact_time = current_time
+            
         return False
+
+    def process_presence(self, pose_result) -> None:
+        """
+        Determines if a user is present based on landmark visibility and z-proximity.
+        Handles debouncing (consecutive frames) to prevent flicker.
+        """
+        current_time = time.time()
+        has_valid_person = False
+        
+        if pose_result.pose_landmarks:
+            for landmarks in pose_result.pose_landmarks:
+                # Check visibility AND depth (z-proximity)
+                # Nose (0)
+                nose = landmarks[0]
+                if nose.visibility > self.config.presence_min_vis:
+                    if nose.z <= self.config.z_proximity_limit:
+                        has_valid_person = True
+                        break
+                        
+                # Shoulders (11, 12)
+                if len(landmarks) > 12:
+                    left_shoulder = landmarks[11]
+                    right_shoulder = landmarks[12]
+                    
+                    if (left_shoulder.visibility > self.config.presence_min_vis or 
+                        right_shoulder.visibility > self.config.presence_min_vis):
+                        
+                        if (left_shoulder.z <= self.config.z_proximity_limit or 
+                            right_shoulder.z <= self.config.z_proximity_limit):
+                            has_valid_person = True
+                            break
+        
+        if has_valid_person:
+            self.consecutive_present_frames += 1
+            if self.consecutive_present_frames >= self.config.presence_enter_frames:
+                self.last_presence_detection_time = current_time
+                if not self.is_user_present:
+                    self.is_user_present = True
+                    logger.info("USER PRESENT (Confirmed)")
+                    if self.event_bus:
+                        self.event_bus.emit(EventType.USER_PRESENT)
+        else:
+            self.consecutive_present_frames = 0
+            if self.is_user_present:
+                time_since_detection = current_time - self.last_presence_detection_time
+                if time_since_detection > self.config.presence_timeout:
+                    self.is_user_present = False
+                    logger.info(f"USER AWAY (No valid detection for {time_since_detection:.1f}s)")
+                    if self.event_bus:
+                        self.event_bus.emit(EventType.USER_AWAY)
 
 class GestureService:
     """Manages the camera feed and pose/hand detection."""
@@ -253,73 +311,20 @@ class GestureService:
                 frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=frame_rgb)
                 
-                # 1. Pose Detection (Always active for posture and eye contact)
-                # 1. Pose Detection (Always active for posture and eye contact)
+                # 1. Pose Detection
                 pose_result = await asyncio.to_thread(self.pose_detector.detect, mp_image)
                 
-                # Robust Presence Logic
-                has_valid_person = False
-                
+                # 2. Process Presence (Delegated to Controller)
+                self.controller.process_presence(pose_result)
+
+                # 3. Process Gestures / Posture / Eye Contact
+                # Only if we actually have landmarks
                 if pose_result.pose_landmarks:
-                    # Check visibility of key landmarks (Nose=0, Left Shoulder=11, Right Shoulder=12)
-                    # We accept if at least one of these is highly visible
                     for landmarks in pose_result.pose_landmarks:
-                        # Note: MediaPipe Python task object structure for landmarks: 
-                        # landmarks is a list of NormalizedLandmark, which has .visibility
-                        # But wait, looking at previous code, we accessed .x .y .z directly on objects in the list.
-                        # Assuming they have .visibility as well (standard in MP).
+                        self.controller.process_pose(landmarks)
                         
-                        # Let's check Nose (0)
-                        # Check visibility AND depth (z-proximity)
-                        # We use the same z_proximity_limit as gesture detection (default -0.5)
-                        # If z > limit, user is too close (or invalid depth) -> Ignore
-                        
-                        nose = landmarks[0]
-                        if nose.visibility > self.config.presence_min_vis:
-                            if nose.z <= self.config.z_proximity_limit:
-                                has_valid_person = True
-                                break
-                                
-                        # Or Shoulders
-                        if len(landmarks) > 12:
-                            left_shoulder = landmarks[11]
-                            right_shoulder = landmarks[12]
-                            
-                            # Check visibility
-                            if (left_shoulder.visibility > self.config.presence_min_vis or 
-                                right_shoulder.visibility > self.config.presence_min_vis):
-                                
-                                # Check depth (average of shoulders or just one)
-                                # Using roughly same logic as nose
-                                if (left_shoulder.z <= self.config.z_proximity_limit or 
-                                    right_shoulder.z <= self.config.z_proximity_limit):
-                                    has_valid_person = True
-                                    break
-                
-                if has_valid_person:
-                    self.consecutive_present_frames += 1
-                    
-                    if self.consecutive_present_frames >= self.config.presence_enter_frames:
-                        self.last_detection_time = time.time()
-                        if not self.is_user_present:
-                            self.is_user_present = True
-                            logger.info("USER PRESENT (Confirmed)")
-                            self.event_bus.emit(EventType.USER_PRESENT)
-                            
-                        # Process logic only if we have a valid confirmed person
-                        for landmarks in pose_result.pose_landmarks:
-                            self.controller.process_pose(landmarks)
-                            if self.state_machine and self.state_machine.current_state == SystemState.PENDING_CONFIRMATION:
-                                self.controller.process_eye_contact(landmarks)
-                else:
-                    self.consecutive_present_frames = 0
-                    # No valid person detected
-                    if self.is_user_present:
-                        time_since_detection = time.time() - self.last_detection_time
-                        if time_since_detection > self.config.presence_timeout:
-                            self.is_user_present = False
-                            logger.info(f"USER AWAY (No valid detection for {time_since_detection:.1f}s)")
-                            self.event_bus.emit(EventType.USER_AWAY)
+                        if self.state_machine and self.state_machine.current_state == SystemState.PENDING_CONFIRMATION:
+                            self.controller.process_eye_contact(landmarks)
 
                 await asyncio.sleep(0.01)
 

@@ -43,8 +43,12 @@ class PrivacyWindow(BaseWindow):
         
         # "Protected" text
         text = "MONITORING ACTIVE"
+        from core.config import config
+        font_path = config.get("hardware.display.fonts.default", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+        size_small = config.get("hardware.display.fonts.size_small", 14)
+
         try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
+            font = ImageFont.truetype(font_path, size_small)
         except:
             font = ImageFont.load_default()
             

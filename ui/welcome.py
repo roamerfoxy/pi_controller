@@ -8,9 +8,15 @@ class WelcomeWindow(BaseWindow):
         self.start_time = time.time()
         self.duration = 4.0 # Show for 4 seconds
         
+        from core.config import config
+        font_path = config.get("hardware.display.fonts.default", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
+        bold_path = config.get("hardware.display.fonts.bold", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
+        size_large = config.get("hardware.display.fonts.size_large", 32)
+        size_small = config.get("hardware.display.fonts.size_medium", 16)
+
         try:
-            self.font_large = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 32)
-            self.font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 16)
+            self.font_large = ImageFont.truetype(bold_path, size_large)
+            self.font_small = ImageFont.truetype(font_path, size_small)
         except:
             self.font_large = ImageFont.load_default()
             self.font_small = ImageFont.load_default()

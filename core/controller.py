@@ -26,7 +26,9 @@ class AppController:
         self.running = True
         self.frame_rate = 10 # Could be injected from config, but hardcoding default for now
         self._loop = None
+        self._loop = None
         self._confirmation_task = None
+        self.tasks = set()
         
         # Window navigation order
         self.window_order = ["clock", "system"]
@@ -196,8 +198,16 @@ class AppController:
         self.event_bus.set_loop(self._loop)
         logger_app.info("Starting main loop")
         
-        # Start Services
-        self.service_manager.start_all()
+    async def _main_loop(self):
+        # Start services safely
+        t1 = asyncio.create_task(self.gesture_service.run())
+        t2 = asyncio.create_task(self.sitting_tracker.run())
+        self.tasks.add(t1)
+        self.tasks.add(t2)
+        
+        # Add done callbacks to discard them if they finish (optional but good practice)
+        t1.add_done_callback(self.tasks.discard)
+        t2.add_done_callback(self.tasks.discard)
         
         try:
             while self.running:
@@ -235,6 +245,12 @@ class AppController:
         
         # Stop Services
         await self.service_manager.stop_all()
+        
+        # Cancel background tasks
+        for task in self.tasks:
+            task.cancel()
+        if self.tasks:
+            await asyncio.gather(*self.tasks, return_exceptions=True)
         
         # Cleanup Drivers
         self.display.cleanup()
