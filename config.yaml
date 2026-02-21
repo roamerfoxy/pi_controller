@@ -11,6 +11,12 @@ hardware:
     gpio_dc: 25
     gpio_rst: 27
     bus_speed_hz: 52000000
+    fonts:
+      default: "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+      bold: "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+      size_small: 14
+      size_medium: 16
+      size_large: 32
   input:
     pins:
       5: "LEFT"
