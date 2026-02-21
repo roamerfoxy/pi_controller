@@ -1,54 +1,51 @@
 import time
 import math
-from PIL import ImageFont, ImageDraw
+from PIL import ImageDraw
 from ui.base import BaseWindow
-
-FONT_PATH = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
-try:
-    fnt_large = ImageFont.truetype(FONT_PATH, 32)
-    fnt_medium = ImageFont.truetype(FONT_PATH, 24)
-    fnt_small = ImageFont.truetype(FONT_PATH, 16)
-except OSError:
-    fnt_large = fnt_medium = fnt_small = ImageFont.load_default()
+from ui.theme import Theme
 
 class DeskMovementWindow(BaseWindow):
     def __init__(self, preset_name=""):
         self.preset_name = preset_name
-        self.primary_color = (0, 191, 255)  # Deep Sky Blue
-        self.secondary_color = (255, 255, 255)  # White
+        Theme.load_fonts()
 
     def set_preset(self, preset_name):
         self.preset_name = preset_name
 
     def draw(self, draw: ImageDraw.ImageDraw, width: int, height: int):
-        # Calculate pulse effect (0.0 to 1.0)
-        pulse = (math.sin(time.time() * 5) + 1) / 2
-        pulse_color = tuple(int(c * (0.6 + 0.4 * pulse)) for c in self.primary_color)
-
-        # 1. Background accents (pulsing corners)
-        margin = 10
-        draw.rectangle((margin, margin, width - margin, height - margin), outline=pulse_color, width=2)
+        Theme.draw_bg(draw, width, height)
         
-        # 2. Draw movement icon (Triangle)
         is_up = "stand" in self.preset_name.lower() or "focus" in self.preset_name.lower()
-        center_x, center_y = width // 2, height // 2 - 10
         
-        size = 30
+        # Layout: Giant Arrow in Circle
+        cx, cy = width // 2, height // 2 - 20
+        radius = 60
+        
+        # Draw Circle Background
+        draw.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=Theme.GRAY_6)
+        
+        # Animate Arrow position
+        t = time.time()
+        offset = int(math.sin(t * 8) * 10)
+        
+        arrow_color = Theme.ACTIVE # Blue
+        
+        # Draw Arrow
+        # Simple Triangle
+        size = 25
         if is_up:
-            points = [(center_x, center_y - size), (center_x - size, center_y), (center_x + size, center_y)]
+            pt1 = (cx, cy - size - offset)
+            pt2 = (cx - size, cy + size - offset)
+            pt3 = (cx + size, cy + size - offset)
         else:
-            points = [(center_x, center_y), (center_x - size, center_y - size), (center_x + size, center_y - size)]
+            pt1 = (cx, cy + size + offset)
+            pt2 = (cx - size, cy - size + offset)
+            pt3 = (cx + size, cy - size + offset)
             
-        draw.polygon(points, fill=pulse_color)
+        draw.polygon([pt1, pt2, pt3], fill=arrow_color)
+        
+        # Text
+        Theme.center_text(draw, width, height - 50, self.preset_name, Theme.font("large"), fill=Theme.WHITE)
+        Theme.center_text(draw, width, height - 70, "Moving to", Theme.font("tiny"), fill=Theme.GRAY_TEXT)
 
-        # 3. Main Text (Centered)
-        status_text = "DESK MOVING"
-        text_bbox = draw.textbbox((0, 0), status_text, font=fnt_medium)
-        text_w = text_bbox[2] - text_bbox[0]
-        draw.text(((width - text_w) // 2, height // 2 + 25), status_text, font=fnt_medium, fill=self.primary_color)
 
-        # 4. Preset Subtext
-        preset_text = f"Target: {self.preset_name}"
-        preset_bbox = draw.textbbox((0, 0), preset_text, font=fnt_small)
-        preset_w = preset_bbox[2] - preset_bbox[0]
-        draw.text(((width - preset_w) // 2, height // 2 + 60), preset_text, font=fnt_small, fill=self.secondary_color)
